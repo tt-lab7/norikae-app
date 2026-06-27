@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>NORI NAVI — 乗換案内</title>
+<style>
+  :root{
+    --bg:#0b0e0c;
+    --panel:#11150f;
+    --panel-2:#161b14;
+    --line:#2a3326;
+    --amber:#ffb000;
+    --amber-dim:#7a5800;
+    --green:#3ddc6a;
+    --green-dim:#1c5c34;
+    --red:#ff5a4d;
+    --blue:#4fb6ff;
+    --text:#e9efe4;
+    --text-dim:#8a9482;
+    --mono: 'JF Dot', 'Courier New', monospace;
+  }
+  *{box-sizing:border-box; -webkit-tap-highlight-color:transparent;}
+  html,body{margin:0;padding:0;background:var(--bg);color:var(--text);
+    font-family:-apple-system,'Hiragino Sans','Hiragino Kaku Gothic ProN',sans-serif;
+    height:100%; overflow-x:hidden;}
+  body{
+    background-image:
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgba(255,176,0,0.06), transparent),
+      repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px);
+  }
+  #app{max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column;}
+
+  /* ---------- header / board ---------- */
+  .board{
+    background:linear-gradient(180deg,#0d100b,#080a06);
+    border-bottom:3px solid var(--amber-dim);
+    padding:14px 16px 12px;
+    position:sticky; top:0; z-index:50;
+  }
+  .board-top{display:flex; align-items:baseline; justify-content:space-between;}
+  .brand{
+    font-family:var(--mono); letter-spacing:2px; font-size:13px;
+    color:var(--amber); text-shadow:0 0 8px rgba(255,176,0,0.5);
+  }
+  .brand b{color:#fff;}
+  .clock{font-family:var(--mono); font-size:13px; color:var(--text-dim);}
+  .tabs{display:flex; gap:6px; margin-top:12px;}
+  .tab{
+    flex:1; text-align:center; padding:9px 4px; border-radius:3px;
+    font-size:12.5px; font-weight:700; letter-spacing:0.5px;
+    background:var(--panel); color:var(--text-dim); border:1px solid var(--line);
+    cursor:pointer; transition:all .15s;
+  }
+  .tab.active{background:var(--amber); color:#1a1200; border-color:var(--amber); box-shadow:0 0 14px rgba(255,176,0,0.35);}
+
+  /* ---------- generic panel ---------- */
+  .view{display:none; padding:14px 16px 90px;}
+  .view.active{display:block;}
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-radius:6px;
+    padding:14px; margin-bottom:12px;
+  }
+  .label{font-size:11px; color:var(--text-dim); letter-spacing:1px; margin-bottom:6px; display:block; font-weight:600;}
+
+  /* ---------- search form (route) ---------- */
+  .field-row{position:relative; margin-bottom:10px;}
+  .field-icon{
+    width:22px; height:22px; border-radius:50%; flex-shrink:0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:11px; font-weight:800; font-family:var(--mono);
+  }
+  .field-icon.from{background:var(--green-dim); color:var(--green); border:1px solid var(--green);}
+  .field-icon.to{background:#5a1a1a; color:var(--red); border:1px solid var(--red);}
+  .field-wrap{display:flex; align-items:center; gap:10px; background:var(--panel-2); border:1px solid var(--line); border-radius:6px; padding:9px 10px;}
+  .field-wrap input{
+    flex:1; background:none; border:none; outline:none; color:var(--text);
+    font-size:15px; min-width:0;
+  }
+  .field-wrap input::placeholder{color:#566350;}
+  .gps-btn{
+    background:none; border:none; color:var(--blue); font-size:18px; padding:2px 4px; cursor:pointer; flex-shrink:0;
+  }
+  .swap-row{display:flex; justify-content:center; margin:-4px 0 6px;}
+  .swap-btn{
+    background:var(--panel-2); border:1px solid var(--line); color:var(--amber);
+    width:30px;height:30px;border-radius:50%; font-size:14px; cursor:pointer;
+  }
+  .suggest-list{
+    background:var(--panel-2); border:1px solid var(--line); border-radius:6px;
+    margin-top:4px; max-height:230px; overflow-y:auto; position:absolute; left:0; right:0; z-index:30;
+    box-shadow:0 10px 24px rgba(0,0,0,0.5);
+  }
+  .suggest-item{padding:10px 12px; border-bottom:1px solid var(--line); cursor:pointer; display:flex; align-items:center; gap:10px;}
+  .suggest-item:last-child{border-bottom:none;}
+  .suggest-item:active{background:#1d2418;}
+  .sg-badge{font-size:9px; font-weight:800; padding:2px 5px; border-radius:3px; flex-shrink:0; font-family:var(--mono);}
+  .sg-name{font-size:14px; color:var(--text);}
+  .sg-sub{font-size:11px; color:var(--text-dim); margin-top:1px;}
+
+  .opt-row{display:flex; gap:6px; overflow-x:auto; padding-bottom:4px; margin-bottom:8px;}
+  .opt-chip{
+    flex-shrink:0; font-size:12px; padding:6px 11px; border-radius:14px;
+    background:var(--panel-2); border:1px solid var(--line); color:var(--text-dim); cursor:pointer; white-space:nowrap;
+  }
+  .opt-chip.active{background:var(--amber); border-color:var(--amber); color:#1a1200; font-weight:700;}
+
+  .go-btn{
+    width:100%; padding:13px; border-radius:6px; border:none; cursor:pointer;
+    background:linear-gradient(180deg,#ffc233,#e89c00); color:#1a1200; font-weight:800; font-size:15px;
+    letter-spacing:1px; box-shadow:0 4px 14px rgba(255,176,0,0.25);
+  }
+  .go-btn:disabled{background:#3a3a32; color:#777; box-shadow:none;}
+
+  /* ---------- results ---------- */
+  .res-summary{font-family:var(--mono); font-size:11px; color:var(--text-dim); margin:4px 2px 10px;}
+  .journey{
+    background:var(--panel); border:1px solid var(--line); border-radius:6px; margin-bottom:12px; overflow:hidden;
+  }
+  .journey.recommended{border-color:var(--amber); box-shadow:0 0 0 1px rgba(255,176,0,0.25);}
+  .journey-head{
+    display:flex; justify-content:space-between; align-items:center;
+    padding:11px 13px; background:var(--panel-2); cursor:pointer;
+  }
+  .jh-time{font-family:var(--mono); font-size:20px; color:#fff; font-weight:700;}
+  .jh-time small{font-size:11px; color:var(--text-dim); font-weight:400; margin-left:2px;}
+  .jh-tag{font-size:10px; padding:2px 7px; border-radius:10px; background:var(--amber); color:#1a1200; font-weight:800; letter-spacing:0.5px; margin-left:8px;}
+  .jh-meta{text-align:right; font-size:11.5px; color:var(--text-dim); line-height:1.5;}
+  .jh-meta b{color:var(--text); font-size:13px;}
+  .journey-body{padding:12px 13px 4px;}
+  .legline{display:flex; gap:10px; padding:7px 0; align-items:flex-start;}
+  .leg-dot{
+    width:9px;height:9px;border-radius:50%; margin-top:5px; flex-shrink:0; border:1.5px solid currentColor; background:var(--bg);
+  }
+  .leg-track{flex-shrink:0; width:9px; display:flex; flex-direction:column; align-items:center;}
+  .leg-connector{width:2px; flex:1; background:var(--line); margin:2px 0;}
+  .leg-text{flex:1; font-size:13.5px; line-height:1.4; padding-bottom:2px;}
+  .leg-mode-badge{
+    display:inline-block; font-size:10px; font-weight:800; padding:1px 6px; border-radius:3px; margin-right:6px;
+    font-family:var(--mono); vertical-align:middle;
+  }
+  .leg-route{font-weight:600;}
+  .leg-stops{color:var(--text-dim); font-size:12px; margin-top:1px;}
+  .leg-walk{color:var(--text-dim); font-size:12.5px; font-style:normal;}
+  .platform-tag{font-size:11px; color:var(--blue); margin-left:4px;}
+  .load-row{display:flex; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid var(--line); flex-wrap:wrap;}
+  .load-pill{font-size:10.5px; padding:3px 8px; border-radius:10px; background:var(--panel-2); color:var(--text-dim); border:1px solid var(--line);}
+  .load-pill.high{color:var(--red); border-color:#5a2a26;}
+  .load-pill.medium{color:var(--amber);}
+  .notice-box{
+    font-size:12px; color:var(--amber); background:rgba(255,176,0,0.08); border:1px solid var(--amber-dim);
+    border-radius:5px; padding:8px 10px; margin-top:10px; margin-bottom:2px; line-height:1.5;
+  }
+  .notice-box.warning{color:var(--red); background:rgba(255,90,77,0.08); border-color:#5a2a26;}
+
+  /* ---------- nearby / GPS view ---------- */
+  .nearby-head{display:flex; align-items:center; justify-content:space-between; margin-bottom:10px;}
+  .nearby-head h2{font-size:15px; margin:0; color:var(--text);}
+  .refresh-btn{background:var(--panel-2); border:1px solid var(--line); color:var(--blue); font-size:12px; padding:6px 12px; border-radius:14px; cursor:pointer;}
+  .nearby-item{
+    display:flex; align-items:center; gap:12px; background:var(--panel); border:1px solid var(--line);
+    border-radius:6px; padding:11px 13px; margin-bottom:8px; cursor:pointer;
+  }
+  .nearby-item:active{background:#161e12;}
+  .ni-dist{
+    font-family:var(--mono); font-size:13px; color:var(--green); width:54px; text-align:center; flex-shrink:0;
+    background:rgba(61,220,106,0.08); border-radius:4px; padding:4px 0; border:1px solid var(--green-dim);
+  }
+  .ni-info{flex:1; min-width:0;}
+  .ni-name{font-size:14.5px; color:var(--text);}
+  .ni-sub{font-size:11.5px; color:var(--text-dim); margin-top:2px;}
+  .ni-go{color:var(--text-dim); font-size:18px;}
+
+  /* ---------- departures view ---------- */
+  .dep-station-head{
+    display:flex; align-items:center; justify-content:space-between; margin-bottom:4px;
+  }
+  .dep-station-head h2{font-size:17px; margin:0;}
+  .back-link{color:var(--blue); font-size:13px; cursor:pointer;}
+  .dep-row{
+    display:flex; align-items:center; gap:10px; padding:10px 4px; border-bottom:1px solid var(--line);
+  }
+  .dep-time{font-family:var(--mono); font-size:18px; width:58px; color:#fff; flex-shrink:0;}
+  .dep-route-badge{font-size:11px; font-weight:800; padding:3px 7px; border-radius:3px; font-family:var(--mono); flex-shrink:0; min-width:40px; text-align:center;}
+  .dep-headsign{flex:1; font-size:13.5px; color:var(--text);}
+  .dep-headway{font-size:10.5px; color:var(--text-dim);}
+
+  /* ---------- bottom nav ---------- */
+  .bottomnav{
+    position:fixed; bottom:0; left:0; right:0; max-width:560px; margin:0 auto;
+    background:rgba(11,14,12,0.97); backdrop-filter:blur(6px); border-top:1px solid var(--line);
+    display:flex; padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+    z-index:60;
+  }
+  .nav-btn{
+    flex:1; display:flex; flex-direction:column; align-items:center; gap:3px; padding:6px 0;
+    color:var(--text-dim); font-size:10.5px; cursor:pointer; border-radius:6px;
+  }
+  .nav-btn.active{color:var(--amber);}
+  .nav-ic{font-size:18px; line-height:1;}
+
+  .empty-state{text-align:center; padding:50px 20px; color:var(--text-dim);}
+  .empty-state .ic{font-size:38px; margin-bottom:10px; opacity:0.6;}
+  .empty-state p{font-size:13px; line-height:1.6;}
+
+  .spinner{
+    width:26px; height:26px; border:3px solid var(--line); border-top-color:var(--amber);
+    border-radius:50%; animation:spin 0.8s linear infinite; margin:30px auto;
+  }
+  @keyframes spin{to{transform:rotate(360deg);}}
+
+  .err-box{
+    background:rgba(255,90,77,0.08); border:1px solid #5a2a26; color:var(--red);
+    border-radius:6px; padding:11px 13px; font-size:13px; line-height:1.6; margin-bottom:10px;
+  }
+  .attribution{font-size:10px; color:#445040; text-align:center; padding:14px 16px 4px; line-height:1.6;}
+  .attribution a{color:#5a6a52;}
+
+  ::-webkit-scrollbar{width:0;height:0;}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <div class="board">
+    <div class="board-top">
+      <div class="brand">NORI <b>NAVI</b></div>
+      <div class="clock" id="clock">--:--</div>
+    </div>
+    <div class="tabs">
+      <div class="tab active" data-view="route">乗換案内</div>
+      <div class="tab" data-view="nearby">最寄り検索</div>
+      <div class="tab" data-view="departures">発車案内</div>
+    </div>
+  </div>
+
+  <!-- ===================== ROUTE VIEW ===================== -->
+  <div class="view active" id="view-route">
+
+    <div class="card">
+      <span class="label">FROM 出発地</span>
+      <div class="field-row">
+        <div class="field-wrap">
+          <div class="field-icon from">A</div>
+          <input id="fromInput" placeholder="駅・バス停・地名で検索" autocomplete="off">
+          <button class="gps-btn" id="fromGps" title="現在地を使う">📍</button>
+        </div>
+        <div class="suggest-list" id="fromSuggest" style="display:none;"></div>
+      </div>
+
+      <div class="swap-row"><div class="swap-btn" id="swapBtn">⇄</div></div>
+
+      <span class="label">TO 目的地</span>
+      <div class="field-row">
+        <div class="field-wrap">
+          <div class="field-icon to">B</div>
+          <input id="toInput" placeholder="駅・バス停・地名で検索" autocomplete="off">
+          <button class="gps-btn" id="toGps" title="現在地を使う">📍</button>
+        </div>
+        <div class="suggest-list" id="toSuggest" style="display:none;"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <span class="label">条件</span>
+      <div class="opt-row" id="typeOpts">
+        <div class="opt-chip active" data-val="departure">出発</div>
+        <div class="opt-chip" data-val="arrival">到着</div>
+        <div class="opt-chip" data-val="first">始発</div>
+        <div class="opt-chip" data-val="last">終電</div>
+      </div>
+      <div style="display:flex; gap:8px; margin-bottom:8px;">
+        <input type="date" id="dateInput" style="flex:1; background:var(--panel-2); border:1px solid var(--line); color:var(--text); padding:8px; border-radius:5px; font-size:13px;">
+        <input type="time" id="timeInput" style="flex:1; background:var(--panel-2); border:1px solid var(--line); color:var(--text); padding:8px; border-radius:5px; font-size:13px;">
+      </div>
+      <div class="opt-row" id="strategyOpts">
+        <div class="opt-chip active" data-val="balanced">バランス</div>
+        <div class="opt-chip" data-val="fastest">最速</div>
+        <div class="opt-chip" data-val="fewestTransfers">乗換少</div>
+        <div class="opt-chip" data-val="lowestFare">安い</div>
+        <div class="opt-chip" data-val="shortestWalk">徒歩少</div>
+      </div>
+      <div class="opt-row" id="modeOpts">
+        <div class="opt-chip active" data-val="all">電車+バス+市電</div>
+        <div class="opt-chip" data-val="rail">電車のみ</div>
+        <div class="opt-chip" data-val="bus">バスのみ</div>
+        <div class="opt-chip" data-val="tram">市電のみ</div>
+      </div>
+    </div>
+
+    <button class="go-btn" id="searchBtn" disabled>検索する</button>
+
+    <div id="routeResults" style="margin-top:14px;"></div>
+  </div>
+
+  <!-- ===================== NEARBY VIEW ===================== -->
+  <div class="view" id="view-nearby">
+    <div class="nearby-head">
+      <h2>現在地周辺の駅・停留所</h2>
+      <div class="refresh-btn" id="nearbyRefresh">📍 更新</div>
+    </div>
+    <div id="nearbyResults">
+      <div class="empty-state">
+        <div class="ic">🛰️</div>
+        <p>「更新」を押して位置情報を許可すると、<br>近くの駅・バス停・市電停留所が<br>距離順に表示されます。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================== DEPARTURES VIEW ===================== -->
+  <div class="view" id="view-departures">
+    <div id="depSearchBox">
+      <div class="card">
+        <span class="label">駅・停留所を検索</span>
+        <div class="field-row">
+          <div class="field-wrap">
+            <div class="field-icon from" style="background:var(--panel-2); color:var(--text-dim); border-color:var(--line);">🚉</div>
+            <input id="depInput" placeholder="駅名・バス停名" autocomplete="off">
+            <button class="gps-btn" id="depGps" title="現在地周辺から選ぶ">📍</button>
+          </div>
+          <div class="suggest-list" id="depSuggest" style="display:none;"></div>
+        </div>
+      </div>
+      <div class="empty-state">
+        <div class="ic">🚏</div>
+        <p>駅やバス停を検索すると、<br>発車時刻の一覧が見られます。<br>（対応していない事業者は省略されます）</p>
+      </div>
+    </div>
+    <div id="depResults"></div>
+  </div>
+
+</div>
+
+<div class="bottomnav">
+  <div class="nav-btn active" data-view="route"><div class="nav-ic">🧭</div>乗換案内</div>
+  <div class="nav-btn" data-view="nearby"><div class="nav-ic">📡</div>最寄り検索</div>
+  <div class="nav-btn" data-view="departures"><div class="nav-ic">⏱️</div>発車案内</div>
+</div>
+
+<script>
+const API = "https://api.transit.ls8h.com";
+
+// ---------- state ----------
+let fromEndpoint = null, fromLabel = "";
+let toEndpoint = null, toLabel = "";
+let searchType = "departure";
+let strategy = "balanced";
+let modeFilter = "all";
+let activeSuggestField = null;
+
+// ---------- clock ----------
+function tickClock(){
+  const d = new Date();
+  document.getElementById('clock').textContent =
+    d.toLocaleDateString('ja-JP',{month:'numeric',day:'numeric',weekday:'short'}) + ' ' +
+    d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'});
+}
+tickClock(); setInterval(tickClock, 15000);
+
+// default date/time = now
+(function initDateTime(){
+  const d = new Date();
+  document.getElementById('dateInput').value = d.toISOString().slice(0,10);
+  document.getElementById('timeInput').value = d.toTimeString().slice(0,5);
+})();
+
+// ---------- tab navigation ----------
+function showView(name){
+  document.querySelectorAll('.view').forEach(v=>v.classList.remove('active'));
+  document.getElementById('view-'+name).classList.add('active');
+  document.querySelectorAll('.tab').forEach(t=>t.classList.toggle('active', t.dataset.view===name));
+  document.querySelectorAll('.nav-btn').forEach(t=>t.classList.toggle('active', t.dataset.view===name));
+}
+document.querySelectorAll('.tab, .nav-btn').forEach(el=>{
+  el.addEventListener('click', ()=> showView(el.dataset.view));
+});
+
+// ---------- chip groups ----------
+function wireChips(containerId, onPick){
+  const c = document.getElementById(containerId);
+  c.querySelectorAll('.opt-chip').forEach(chip=>{
+    chip.addEventListener('click', ()=>{
+      c.querySelectorAll('.opt-chip').forEach(x=>x.classList.remove('active'));
+      chip.classList.add('active');
+      onPick(chip.dataset.val);
+    });
+  });
+}
+wireChips('typeOpts', v=> searchType = v);
+wireChips('strategyOpts', v=> strategy = v);
+wireChips('modeOpts', v=> modeFilter = v);
+
+// ---------- geolocation helper ----------
+function getGPS(){
+  return new Promise((resolve, reject)=>{
+    if(!navigator.geolocation){ reject(new Error('このブラウザは位置情報に対応していません')); return; }
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({lat:pos.coords.latitude, lon:pos.coords.longitude}),
+      err => reject(err),
+      {enableHighAccuracy:true, timeout:10000, maximumAge:30000}
+    );
+  });
+}
+
+const KIND_LABEL = {station:'駅', stop:'停留所', place:'施設', address:'地点'};
+const KIND_COLOR = {station:'var(--green)', stop:'var(--amber)', place:'var(--blue)', address:'var(--text-dim)'};
+
+function renderSuggestItem(p){
+  const kindLabel = KIND_LABEL[p.kind] || p.kind;
+  const color = KIND_COLOR[p.kind] || 'var(--text-dim)';
+  const sub = p.feedName ? p.feedName : (p.description || '');
+  return `<div class="suggest-item" data-endpoint="${escAttr(p.endpoint)}" data-name="${escAttr(p.name)}">
+    <span class="sg-badge" style="background:${color}22; color:${color}; border:1px solid ${color}55;">${kindLabel}</span>
+    <div style="flex:1; min-width:0;">
+      <div class="sg-name">${esc(p.name)}</div>
+      ${sub ? `<div class="sg-sub">${esc(sub)}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+function esc(s){ return String(s||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function escAttr(s){ return esc(s); }
+
+async function doPlaceSuggest(query){
+  if(!query || query.length<1) return [];
+  const res = await fetch(`${API}/api/v1/places/suggest?q=${encodeURIComponent(query)}&limit=8`);
+  if(!res.ok) throw new Error('検索に失敗しました');
+  const data = await res.json();
+  return data.places || [];
+}
+
+function wireFieldSearch(inputId, suggestId, onSelect){
+  const input = document.getElementById(inputId);
+  const suggestBox = document.getElementById(suggestId);
+  let debounceTimer = null;
+
+  input.addEventListener('input', ()=>{
+    clearTimeout(debounceTimer);
+    const q = input.value.trim();
+    if(q.length===0){ suggestBox.style.display='none'; suggestBox.innerHTML=''; return; }
+    debounceTimer = setTimeout(async ()=>{
+      try{
+        const places = await doPlaceSuggest(q);
+        if(places.length===0){
+          suggestBox.innerHTML = `<div class="suggest-item" style="color:var(--text-dim);">該当する場所が見つかりません</div>`;
+        }else{
+          suggestBox.innerHTML = places.map(renderSuggestItem).join('');
+        }
+        suggestBox.style.display='block';
+      }catch(e){
+        suggestBox.innerHTML = `<div class="suggest-item" style="color:var(--red);">検索エラー: ${esc(e.message)}</div>`;
+        suggestBox.style.display='block';
+      }
+    }, 280);
+  });
+
+  suggestBox.addEventListener('click', (ev)=>{
+    const item = ev.target.closest('.suggest-item');
+    if(!item || !item.dataset.endpoint) return;
+    input.value = item.dataset.name;
+    suggestBox.style.display='none';
+    onSelect(item.dataset.endpoint, item.dataset.name);
+  });
+
+  input.addEventListener('blur', ()=> setTimeout(()=>{ suggestBox.style.display='none'; }, 150));
+  input.addEventListener('focus', ()=>{ if(suggestBox.innerHTML) suggestBox.style.display='block'; });
+}
+
+wireFieldSearch('fromInput','fromSuggest',(ep,name)=>{ fromEndpoint=ep; fromLabel=name; updateGoBtn(); });
+wireFieldSearch('toInput','toSuggest',(ep,name)=>{ toEndpoint=ep; toLabel=name; updateGoBtn(); });
+wireFieldSearch('depInput','depSuggest',(ep,name)=>{ loadDepartures(ep, name); });
+
+function updateGoBtn(){
+  document.getElementById('searchBtn').disabled = !(fromEndpoint && toEndpoint);
+}
+
+// GPS buttons for from/to
+document.getElementById('fromGps').addEventListener('click', async ()=>{
+  const btn = document.getElementById('fromGps');
+  btn.textContent='⏳';
+  try{
+    const {lat,lon} = await getGPS();
+    fromEndpoint = `geo:${lat},${lon}`;
+    fromLabel = '現在地';
+    document.getElementById('fromInput').value = '現在地';
+    updateGoBtn();
+  }catch(e){
+    alert('現在地を取得できませんでした。位置情報の許可を確認してください。');
+  }finally{ btn.textContent='📍'; }
+});
+document.getElementById('toGps').addEventListener('click', async ()=>{
+  const btn = document.getElementById('toGps');
+  btn.textContent='⏳';
+  try{
+    const {lat,lon} = await getGPS();
+    toEndpoint = `geo:${lat},${lon}`;
+    toLabel = '現在地';
+    document.getElementById('toInput').value = '現在地';
+    updateGoBtn();
+  }catch(e){
+    alert('現在地を取得できませんでした。位置情報の許可を確認してください。');
+  }finally{ btn.textContent='📍'; }
+});
+document.getElementById('depGps').addEventListener('click', async ()=>{
+  showView('departures');
+  document.getElementById('depGps').textContent='⏳';
+  try{
+    const {lat,lon} = await getGPS();
+    const res = await fetch(`${API}/api/v1/places/reverse?lat=${lat}&lon=${lon}&limit=6&radiusMeters=600`);
+    const data = await res.json();
+    const box = document.getElementById('depSuggest');
+    if(!data.places || data.places.length===0){
+      box.innerHTML = `<div class="suggest-item">周辺に停留所が見つかりません</div>`;
+    }else{
+      box.innerHTML = data.places.map(p=>{
+        const kindLabel = KIND_LABEL[p.kind]||p.kind;
+        const color = KIND_COLOR[p.kind]||'var(--text-dim)';
+        return `<div class="suggest-item" data-endpoint="${escAttr(p.endpoint)}" data-name="${escAttr(p.name)}">
+          <span class="sg-badge" style="background:${color}22;color:${color};border:1px solid ${color}55;">${kindLabel}</span>
+          <div style="flex:1;"><div class="sg-name">${esc(p.name)}</div><div class="sg-sub">${Math.round(p.distanceMeters)}m</div></div>
+        </div>`;
+      }).join('');
+    }
+    box.style.display='block';
+  }catch(e){
+    alert('現在地を取得できませんでした。');
+  }finally{ document.getElementById('depGps').textContent='📍'; }
+});
+
+// swap
+document.getElementById('swapBtn').addEventListener('click', ()=>{
+  [fromEndpoint, toEndpoint] = [toEndpoint, fromEndpoint];
+  [fromLabel, toLabel] = [toLabel, fromLabel];
+  document.getElementById('fromInput').value = fromLabel || '';
+  document.getElementById('toInput').value = toLabel || '';
+  updateGoBtn();
+});
+
+// ---------- mode mapping ----------
+const MODE_INFO = {
+  rail:{label:'JR/私鉄', color:'#4fb6ff', short:'電'},
+  subway:{label:'地下鉄', color:'#8a6bff', short:'地'},
+  tram:{label:'市電', color:'#ff8a4f', short:'電'},
+  bus:{label:'バス', color:'#3ddc6a', short:'バ'},
+  ferry:{label:'船', color:'#4fdcdc', short:'船'},
+  monorail:{label:'モノレール', color:'#ffd54f', short:'モ'},
+  cableTram:{label:'ケーブル', color:'#c084fc', short:'ケ'},
+  aerialLift:{label:'ロープウェイ', color:'#c084fc', short:'ロ'},
+  funicular:{label:'ケーブルカー', color:'#c084fc', short:'ケ'},
+  trolleybus:{label:'トロリーバス', color:'#3ddc6a', short:'バ'},
+  air:{label:'飛行機', color:'#bbbbbb', short:'空'},
+};
+function modeInfo(mode){ return MODE_INFO[mode] || {label:mode, color:'#999', short:'?'}; }
+
+function fmtTime(secs){
+  if(secs==null) return '--:--';
+  let s = ((secs % 86400) + 86400) % 86400;
+  const h = Math.floor(s/3600), m = Math.floor((s%3600)/60);
+  const overDay = secs >= 86400;
+  return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}${overDay?'<sup style="font-size:9px;">+1</sup>':''}`;
+}
+function fmtDur(secs){
+  if(secs==null) return '-';
+  const m = Math.round(secs/60);
+  if(m<60) return `${m}分`;
+  return `${Math.floor(m/60)}時間${m%60}分`;
+}
+function fmtFare(fare){
+  if(!fare) return '';
+  if(fare.ic != null && fare.ic !== fare.ticket) return `IC ¥${fare.ic.toLocaleString()}`;
+  return `¥${fare.ticket.toLocaleString()}`;
+}
+
+function allowAvoidParams(){
+  const params = {};
+  if(modeFilter==='rail') params.allowModes = 'rail,subway,tram,monorail';
+  if(modeFilter==='bus') params.allowModes = 'bus,trolleybus';
+  if(modeFilter==='tram') params.allowModes = 'tram';
+  return params;
+}
+
+// ---------- search ----------
+document.getElementById('searchBtn').addEventListener('click', runSearch);
+
+async function runSearch(){
+  const resultsBox = document.getElementById('routeResults');
+  resultsBox.innerHTML = `<div class="spinner"></div>`;
+
+  const date = document.getElementById('dateInput').value.replace(/-/g,'');
+  const time = document.getElementById('timeInput').value;
+
+  const params = new URLSearchParams({
+    from: fromEndpoint,
+    to: toEndpoint,
+    fromLabel: fromLabel || '',
+    toLabel: toLabel || '',
+    type: searchType,
+    strategy: strategy,
+    numItineraries: '5',
+    ...allowAvoidParams(),
+  });
+  if(date) params.set('date', date);
+  if(time) params.set('time', time);
+
+  try{
+    const res = await fetch(`${API}/api/v1/guidance/plan?${params.toString()}`);
+    const data = await res.json();
+    if(!res.ok){
+      resultsBox.innerHTML = `<div class="err-box">検索エラー：${esc(extractErr(data))}</div>`;
+      return;
+    }
+    renderGuidanceResults(data, resultsBox);
+  }catch(e){
+    resultsBox.innerHTML = `<div class="err-box">通信エラーが発生しました：${esc(e.message)}</div>`;
+  }
+}
+
+function extractErr(data){
+  if(!data || !data.error) return '不明なエラー';
+  if(typeof data.error === 'string') return data.error;
+  return data.error.message || data.error.code || '不明なエラー';
+}
+
+function renderGuidanceResults(data, box){
+  let html = '';
+
+  // notices (coverage)
+  if(data.coverage && data.coverage.notices && data.coverage.notices.length){
+    data.coverage.notices.forEach(n=>{
+      html += `<div class="notice-box ${n.severity==='warning'?'warning':''}">${n.severity==='warning'?'⚠️':'ℹ️'} ${esc(n.message)}</div>`;
+    });
+  }
+
+  if(!data.options || data.options.length===0){
+    box.innerHTML = html + `<div class="empty-state"><div class="ic">🚫</div><p>条件に合うルートが見つかりませんでした。<br>条件を変えて再検索してください。</p></div>`;
+    return;
+  }
+
+  html += `<div class="res-summary">${esc(data.from.name)} → ${esc(data.to.name)} ・ ${data.options.length}件のルート</div>`;
+
+  data.options.forEach(opt=>{
+    const j = opt.journey;
+    html += renderJourneyCard(opt, j);
+  });
+
+  box.innerHTML = html;
+
+  box.querySelectorAll('.journey-head').forEach(h=>{
+    h.addEventListener('click', ()=>{
+      const body = h.nextElementSibling;
+      body.style.display = body.style.display==='none' ? 'block' : 'none';
+    });
+  });
+}
+
+function renderJourneyCard(opt, j){
+  const rec = opt.recommended;
+  const transferTxt = j.transferCount===0 ? '乗換なし' : `乗換${j.transferCount}回`;
+  const fareTxt = fmtFare(j.fare);
+
+  let legsHtml = '';
+  j.legs.forEach((leg, idx)=>{
+    const isLast = idx === j.legs.length-1;
+    if(leg.kind === 'walk'){
+      const dur = Math.round((leg.arrivalSecs - leg.departureSecs)/60);
+      legsHtml += `
+      <div class="legline">
+        <div class="leg-track">
+          <div class="leg-dot" style="color:var(--text-dim);"></div>
+          ${!isLast?'<div class="leg-connector"></div>':''}
+        </div>
+        <div class="leg-text">
+          <span class="leg-walk">🚶 徒歩 ${dur}分　${esc(leg.from.name)} → ${esc(leg.to.name)}</span>
+        </div>
+      </div>`;
+    }else{
+      const mi = modeInfo(leg.mode);
+      const fromPlat = leg.from.platformCode ? `<span class="platform-tag">${esc(leg.from.platformCode)}番</span>` : '';
+      const headwayTag = leg.headwayBased ? ' <span style="font-size:10px;color:var(--text-dim);">(目安)</span>' : '';
+      legsHtml += `
+      <div class="legline">
+        <div class="leg-track">
+          <div class="leg-dot" style="color:${mi.color};"></div>
+          ${!isLast?'<div class="leg-connector"></div>':''}
+        </div>
+        <div class="leg-text">
+          <span class="leg-mode-badge" style="background:${mi.color}22; color:${mi.color}; border:1px solid ${mi.color}55;">${mi.short}</span>
+          <span class="leg-route">${esc(leg.routeName)}</span>${headwayTag}
+          ${leg.headsign ? `<span style="color:var(--text-dim);"> 行先:${esc(leg.headsign)}</span>` : ''}
+          <div class="leg-stops">${fmtTime(leg.departureSecs).replace(/<[^>]+>/g,'')} ${esc(leg.from.name)}${fromPlat} 発 → ${fmtTime(leg.arrivalSecs).replace(/<[^>]+>/g,'')} ${esc(leg.to.name)} 着</div>
+        </div>
+      </div>`;
+    }
+  });
+
+  let loadHtml = '';
+  if(opt.load){
+    const l = opt.load;
+    const items = [['総合', l.overall], ['徒歩', l.walking], ['待ち', l.waiting], ['乗換', l.transfer]];
+    loadHtml = `<div class="load-row">` + items.map(([label,val])=>
+      `<span class="load-pill ${val}">${label}: ${val==='low'?'低':val==='medium'?'中':'高'}</span>`
+    ).join('') + `</div>`;
+  }
+
+  let factorHtml = '';
+  if(opt.decisionFactors && opt.decisionFactors.length){
+    const tags = opt.decisionFactors.slice(0,3).map(f=>{
+      const factorLabel = {arrivalTime:'到着時刻',duration:'所要時間',transferBurden:'乗換負担',fare:'運賃',walkingBurden:'徒歩負担',waitingBurden:'待ち時間',reliability:'信頼性',directness:'直通性'}[f.kind]||f.kind;
+      const symbol = f.effect==='advantage' ? '✓' : f.effect==='risk' ? '⚠' : '⇄';
+      return `${symbol}${factorLabel}`;
+    }).join('　');
+    factorHtml = `<div style="font-size:11px; color:var(--text-dim); margin-top:8px;">${tags}</div>`;
+  }
+
+  return `
+  <div class="journey ${rec?'recommended':''}">
+    <div class="journey-head">
+      <div>
+        <div class="jh-time">${fmtTime(j.departureSecs)} → ${fmtTime(j.arrivalSecs)}${rec?'<span class="jh-tag">おすすめ</span>':''}</div>
+      </div>
+      <div class="jh-meta">
+        <b>${fmtDur(j.durationSecs)}</b><br>
+        ${transferTxt}${fareTxt?(' ・ '+fareTxt):''}
+      </div>
+    </div>
+    <div class="journey-body" style="display:${rec?'block':'none'};">
+      ${legsHtml}
+      ${loadHtml}
+      ${factorHtml}
+    </div>
+  </div>`;
+}
+
+// ---------- nearby view ----------
+document.getElementById('nearbyRefresh').addEventListener('click', refreshNearby);
+
+async function refreshNearby(){
+  const box = document.getElementById('nearbyResults');
+  box.innerHTML = `<div class="spinner"></div>`;
+  try{
+    const {lat,lon} = await getGPS();
+    const res = await fetch(`${API}/api/v1/places/reverse?lat=${lat}&lon=${lon}&limit=10&radiusMeters=500`);
+    const data = await res.json();
+    if(!data.places || data.places.length===0){
+      box.innerHTML = `<div class="empty-state"><div class="ic">🤷</div><p>500m以内に駅・停留所が見つかりませんでした。</p></div>`;
+      return;
+    }
+    box.innerHTML = data.places
+      .filter(p=>p.kind==='station' || p.kind==='stop')
+      .map(p=>{
+        const kindLabel = KIND_LABEL[p.kind]||p.kind;
+        return `<div class="nearby-item" data-endpoint="${escAttr(p.endpoint)}" data-name="${escAttr(p.name)}">
+          <div class="ni-dist">${Math.round(p.distanceMeters)}m</div>
+          <div class="ni-info">
+            <div class="ni-name">${esc(p.name)} <span style="font-size:10px;color:var(--text-dim);">[${kindLabel}]</span></div>
+            <div class="ni-sub">${esc(p.feedName||'')}</div>
+          </div>
+          <div class="ni-go">›</div>
+        </div>`;
+      }).join('');
+
+    box.querySelectorAll('.nearby-item').forEach(item=>{
+      item.addEventListener('click', ()=>{
+        showView('departures');
+        loadDepartures(item.dataset.endpoint, item.dataset.name);
+      });
+    });
+  }catch(e){
+    box.innerHTML = `<div class="err-box">位置情報を取得できませんでした。設定で位置情報の利用を許可してください。</div>`;
+  }
+}
+
+// ---------- departures view ----------
+async function loadDepartures(stationId, name){
+  document.getElementById('depInput').value = name;
+  document.getElementById('depSuggest').style.display='none';
+  const box = document.getElementById('depResults');
+  box.innerHTML = `<div class="spinner"></div>`;
+
+  // skip if it's a geo: endpoint (no departures for raw geo points)
+  if(stationId.startsWith('geo:')){
+    box.innerHTML = `<div class="empty-state"><div class="ic">📍</div><p>地点ではなく、駅・停留所を選択してください。</p></div>`;
+    return;
+  }
+
+  try{
+    const res = await fetch(`${API}/api/v1/stations/${encodeURIComponent(stationId)}/departures?limit=25`);
+    const data = await res.json();
+    if(!res.ok){
+      box.innerHTML = `<div class="err-box">${esc(extractErr(data))}</div>`;
+      return;
+    }
+    if(!data.departures || data.departures.length===0){
+      box.innerHTML = `<div class="empty-state"><div class="ic">😴</div><p>現在表示できる発車情報がありません。</p></div>`;
+      return;
+    }
+    let html = `<div class="dep-station-head"><h2>${esc(name)}</h2><span class="back-link" id="depBackLink">検索に戻る</span></div>
+      <div class="res-summary">${data.date} ・ ${data.timezone}</div>`;
+    data.departures.forEach(d=>{
+      const mi = modeInfo(d.mode);
+      const headwayTxt = d.headwayBased ? `約${Math.round((d.headwaySecs||0)/60)}分間隔` : '';
+      html += `<div class="dep-row">
+        <div class="dep-time">${fmtTime(d.departureSecs)}</div>
+        <div class="dep-route-badge" style="background:${mi.color}22; color:${mi.color}; border:1px solid ${mi.color}55;">${esc(mi.short)}</div>
+        <div class="dep-headsign">${esc(d.routeName)} ${d.headsign?('→ '+esc(d.headsign)):''}</div>
+        <div class="dep-headway">${headwayTxt}</div>
+      </div>`;
+    });
+    box.innerHTML = html;
+    document.getElementById('depBackLink').addEventListener('click', ()=>{
+      box.innerHTML='';
+      document.getElementById('depInput').value='';
+    });
+  }catch(e){
+    box.innerHTML = `<div class="err-box">通信エラー：${esc(e.message)}</div>`;
+  }
+}
+</script>
+</body>
+</html>
